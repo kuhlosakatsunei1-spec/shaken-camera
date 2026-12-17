@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <!-- このページが読み込めるのは同梱のファイルだけ。通信先は接続の取り次ぎサーバーのみ -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
+  <title>車検証撮影</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>📄 車検証撮影</header>
+  <main>
+    <div id="status" class="status wait">PCに接続しています…</div>
+
+    <section id="shoot" hidden>
+      <p class="hint">車検証全体が入るように、右下のQRコードがピンぼけしないように撮ってください。</p>
+      <label class="btn primary">
+        📷 撮影する
+        <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      </label>
+      <label class="btn">
+        🖼 撮った写真から選ぶ
+        <input id="album" type="file" accept="image/*" multiple hidden>
+      </label>
+
+      <div id="photos" class="photos"></div>
+      <button id="send" class="btn send" disabled>PCに送信</button>
+      <p class="sub">写真は最大3枚まで。QRコードだけ寄って撮った写真を追加してもOKです。</p>
+    </section>
+
+    <section id="done" hidden>
+      <p class="big">✅ 送信しました</p>
+      <p>PCの画面で読み取り結果を確認してください。</p>
+      <button id="again" class="btn">別の写真を撮り直して送る</button>
+    </section>
+  </main>
+  <footer>写真は暗号化してPCへ直接送ります。どこにも保存されません。</footer>
+  <script src="peerjs.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
