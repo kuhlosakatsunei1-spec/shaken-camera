@@ -144,7 +144,9 @@
         setStatus("写真を準備しています…", "wait");
         const blob = await toJpeg(f);
         photos.push({ blob, url: URL.createObjectURL(blob) });
-        setStatus("✅ PCに接続しました。よければ「PCに送信」を押してください。", "ok");
+        setStatus(photos.length === 1
+          ? "✅ 1枚目OK。右下のQRコードに近づいた写真も追加すると確実です。準備ができたら「PCに送信」を押してください。"
+          : "✅ 準備ができたら「PCに送信」を押してください。", "ok");
       } catch (e) {
         setStatus(String(e?.message || e), "err");
       }
