@@ -40,6 +40,7 @@
   let peer = null;
   let ready = false;
   let rejected = false;
+  let sentOnce = false; // 一度でもPCが受け取ったか
   const photos = []; // { blob, url }
 
   async function encrypt(bytes) {
@@ -70,10 +71,13 @@
           setStatus("✅ PCに接続しました。車検証のQRコードを読み取ってください。", "ok");
           $("shoot").hidden = false;
         } else if (msg.t === "received") {
+          sentOnce = true;
           stopScan();
           $("shoot").hidden = true;
           $("done").hidden = false;
-          setStatus("✅ PCが受け取りました。", "ok");
+          $("again").hidden = false;
+          $("againHint").hidden = false;
+          setStatus("✅ PCが受け取りました。PCの画面で確認してください。", "ok");
         } else if (msg.t === "rejected") {
           rejected = true;
           setStatus(msg.reason || "PCに接続を断られました。もう一度QRコードを読み取ってください。", "err");
@@ -84,6 +88,15 @@
         $("send").disabled = true;
         stopScan();
         if (rejected) return; // 断られた理由の表示を残す
+        if (sentOnce) {
+          // 送信が済んだあとにPCの読み取り画面が閉じられた（正常な終わり方）
+          $("shoot").hidden = true;
+          $("done").hidden = false;
+          $("again").hidden = true;
+          $("againHint").hidden = true;
+          setStatus("✅ 送信は完了しています。PCの読み取り画面が閉じられたので、接続を終了しました。\n別の車検証を読むときは、PCで新しいQRコードを出して読み取ってください。", "ok");
+          return;
+        }
         setStatus("PCとの接続が切れました。もう一度使うときは、PCに表示されたQRコードを読み取り直してください。", "err");
       });
       conn.on("error", e => setStatus("通信エラー: " + (e?.message || e), "err"));
@@ -234,7 +247,10 @@
   }
 
   async function startScan() {
-    if (!ready) return;
+    if (!ready) {
+      setStatus("PCとの接続が切れています。PCで「スマホで読み取り」を開き直し、表示されたQRコードを読み取ってください。", "err");
+      return;
+    }
     $("scanStart").disabled = true;
     setStatus("カメラを起動しています…", "wait");
     try {
