@@ -1,7 +1,7 @@
 // 車検証撮影ページ（スマホ用）
 // PCの拡張機能が表示したQRコードから開く。URLの # 以降に「接続先ID.暗号鍵」が入っている。
 // # 以降はブラウザの外（このページの配信元や取り次ぎサーバー）には送られない。
-// 写真はこの鍵で暗号化（AES-GCM）してから、WebRTCでPCへ直接送る。
+// QRコードの読み取り結果（または写真）はこの鍵で暗号化（AES-GCM）してから、WebRTCでPCへ直接送る。
 (() => {
   "use strict";
 
@@ -67,12 +67,13 @@
         if (msg.t === "ready") {
           clearTimeout(timer);
           ready = true;
-          setStatus("✅ PCに接続しました。車検証を撮影してください。", "ok");
+          setStatus("✅ PCに接続しました。車検証のQRコードを読み取ってください。", "ok");
           $("shoot").hidden = false;
         } else if (msg.t === "received") {
+          stopScan();
           $("shoot").hidden = true;
           $("done").hidden = false;
-          setStatus("✅ PCが写真を受け取りました。", "ok");
+          setStatus("✅ PCが受け取りました。", "ok");
         } else if (msg.t === "rejected") {
           rejected = true;
           setStatus(msg.reason || "PCに接続を断られました。もう一度QRコードを読み取ってください。", "err");
@@ -81,6 +82,7 @@
       conn.on("close", () => {
         ready = false;
         $("send").disabled = true;
+        stopScan();
         if (rejected) return; // 断られた理由の表示を残す
         setStatus("PCとの接続が切れました。もう一度使うときは、PCに表示されたQRコードを読み取り直してください。", "err");
       });
@@ -174,10 +176,161 @@
   $("again").addEventListener("click", () => {
     photos.splice(0).forEach(p => URL.revokeObjectURL(p.url));
     renderPhotos();
+    found.clear();
+    renderProgress();
     $("done").hidden = true;
     $("shoot").hidden = false;
-    setStatus(ready ? "✅ PCに接続しています。撮り直してください。" : "PCとの接続が切れています。QRコードを読み取り直してください。", ready ? "ok" : "err");
+    setStatus(ready ? "✅ PCに接続しています。もう一度読み取ってください。" : "PCとの接続が切れています。PCに表示されたQRコードを読み取り直してください。", ready ? "ok" : "err");
   });
+
+  // ---- 車検証のQRコードをカメラ映像から読み取る ----
+  // 車検証のQRは「二次元コード2（2分割）」と「二次元コード3（3分割）」の計5つ。
+  // 1つずつ読めればよく、そろったら文字データだけを送る（画像は送らない）。
+  const GROUPS = [2, 3];
+  const found = new Map(); // "分割数-番号" -> { text, sequenceSize, sequenceIndex, sequenceId }
+  let stream = null;
+  let scanning = false;
+  let zxingReady = null;
+
+  function prepareZXing() {
+    if (!zxingReady) {
+      const { prepareZXingModule } = window.ZXingWASM;
+      // 読み取り部品（wasm）はこのページと同じ場所から読み込む（外部CDNは使わない）
+      zxingReady = prepareZXingModule({ overrides: { locateFile: p => p }, fireImmediately: true });
+    }
+    return zxingReady;
+  }
+
+  const groupDone = size => [...Array(size).keys()].every(i => found.has(`${size}-${i}`));
+  const allDone = () => GROUPS.every(groupDone);
+
+  function renderProgress() {
+    for (const size of GROUPS) {
+      const el = $("prog" + size);
+      el.replaceChildren();
+      for (let i = 0; i < size; i++) {
+        const d = document.createElement(found.has(`${size}-${i}`) ? "b" : "span");
+        d.textContent = found.has(`${size}-${i}`) ? "●" : "○";
+        el.append(d);
+      }
+      if (groupDone(size)) {
+        const ok = document.createElement("span");
+        ok.className = "all";
+        ok.textContent = "OK";
+        el.append(ok);
+      }
+    }
+    $("sendPartial").hidden = !(found.size && GROUPS.some(groupDone)) || allDone();
+  }
+
+  function addSymbol(r) {
+    if (!r.text || !GROUPS.includes(r.sequenceSize) || r.sequenceIndex < 0 || r.sequenceIndex >= r.sequenceSize) return false;
+    // 別の車検証のQRが混ざったら、その組は読み直す
+    for (const [k, v] of found) if (v.sequenceSize === r.sequenceSize && v.sequenceId !== r.sequenceId) found.delete(k);
+    const k = `${r.sequenceSize}-${r.sequenceIndex}`;
+    if (found.has(k)) return false;
+    found.set(k, { text: r.text, sequenceSize: r.sequenceSize, sequenceIndex: r.sequenceIndex, sequenceId: r.sequenceId });
+    return true;
+  }
+
+  async function startScan() {
+    if (!ready) return;
+    $("scanStart").disabled = true;
+    setStatus("カメラを起動しています…", "wait");
+    try {
+      await prepareZXing();
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+    } catch (e) {
+      $("scanStart").disabled = false;
+      const denied = e?.name === "NotAllowedError";
+      setStatus(denied
+        ? "カメラの使用が許可されませんでした。ブラウザの設定でカメラを許可するか、下の「写真で送る」を使ってください。"
+        : "カメラを起動できませんでした（" + (e?.message || e) + "）。下の「写真で送る」を使ってください。", "err");
+      return;
+    }
+    // ピントを合わせ続ける（対応している端末のみ）
+    const track = stream.getVideoTracks()[0];
+    try { await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }); } catch {}
+    const video = $("video");
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    $("scanIntro").hidden = true;
+    $("photoMode").hidden = true;
+    $("scanner").hidden = false;
+    $("scanStart").disabled = false;
+    renderProgress();
+    setStatus("📷 QRコードにかざしてください", "ok");
+    scanning = true;
+    scanLoop();
+  }
+
+  function stopScan() {
+    scanning = false;
+    stream?.getTracks().forEach(t => t.stop());
+    stream = null;
+    $("video").srcObject = null;
+    $("scanner").hidden = true;
+    $("scanIntro").hidden = false;
+    $("photoMode").hidden = false;
+  }
+
+  async function scanLoop() {
+    const { readBarcodes } = window.ZXingWASM;
+    const video = $("video");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    let flip = false;
+    while (scanning) {
+      const w = video.videoWidth, h = video.videoHeight;
+      if (!w || !h) { await new Promise(r => setTimeout(r, 100)); continue; }
+      // 交互に「映像全体」と「中央を拡大」を試す（遠くの小さなQRも拾うため）
+      flip = !flip;
+      const cw = flip ? w : Math.round(w * 0.6), ch = flip ? h : Math.round(h * 0.6);
+      const scale = flip ? 1 : 1.5;
+      canvas.width = Math.round(cw * scale);
+      canvas.height = Math.round(ch * scale);
+      ctx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, canvas.width, canvas.height);
+      let results = [];
+      try {
+        results = await readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), { formats: ["QRCode"], tryHarder: true, maxNumberOfSymbols: 5 });
+      } catch {}
+      if (!scanning) break;
+      let added = false;
+      for (const r of results) if (addSymbol(r)) added = true;
+      if (added) {
+        renderProgress();
+        const wrap = video.parentElement;
+        wrap.classList.add("hit");
+        setTimeout(() => wrap.classList.remove("hit"), 400);
+        if (navigator.vibrate) navigator.vibrate(60);
+        if (allDone()) { await sendQr(); return; }
+        const left = GROUPS.reduce((n, s) => n + [...Array(s).keys()].filter(i => !found.has(`${s}-${i}`)).length, 0);
+        setStatus(`📷 あと${left}つ。残りのQRコードにかざしてください`, "ok");
+      }
+      await new Promise(r => setTimeout(r, 30));
+    }
+  }
+
+  async function sendQr() {
+    if (!ready || !found.size) return;
+    scanning = false;
+    setStatus("送信しています…", "wait");
+    try {
+      const body = JSON.stringify({ symbols: [...found.values()] });
+      conn.send({ t: "qr", item: await encrypt(new TextEncoder().encode(body)) });
+      stopScan();
+      $("shoot").hidden = true;
+    } catch (e) {
+      setStatus("送信できませんでした: " + (e?.message || e), "err");
+    }
+  }
+
+  $("scanStart").addEventListener("click", startScan);
+  $("scanStop").addEventListener("click", () => { stopScan(); setStatus("✅ PCに接続しています。", "ok"); });
+  $("sendPartial").addEventListener("click", sendQr);
 
   if (!window.isSecureContext || !crypto.subtle) {
     setStatus("このブラウザでは使えません（https で開いてください）。", "err");

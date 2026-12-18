@@ -29,3 +29,19 @@ footer { text-align: center; font-size: 12px; color: #777; padding: 12px 16px 28
 }
 .big { font-size: 22px; font-weight: bold; color: #2e7d32; text-align: center; }
 #done p { text-align: center; }
+.center { text-align: center; }
+.video-wrap { position: relative; width: 100%; border-radius: 10px; overflow: hidden; background: #000; }
+.video-wrap video { display: block; width: 100%; max-height: 60vh; object-fit: cover; }
+.video-wrap .frame {
+  position: absolute; left: 15%; top: 15%; width: 70%; height: 70%;
+  border: 3px solid rgba(255,255,255,.85); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.25);
+  pointer-events: none;
+}
+.video-wrap.hit .frame { border-color: #4caf50; }
+.progress { background: #fff; border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.progress .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-weight: bold; font-size: 15px; }
+.dots { letter-spacing: 4px; font-size: 20px; color: #bbb; white-space: nowrap; }
+.dots b { color: #2e7d32; }
+.dots .all { color: #2e7d32; font-size: 14px; letter-spacing: 0; margin-left: 6px; }
+details { margin-top: 18px; background: #fff; border-radius: 10px; padding: 12px 14px; }
+details summary { font-weight: bold; color: #3f51b5; cursor: pointer; }

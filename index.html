@@ -5,40 +5,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <!-- このページが読み込めるのは同梱のファイルだけ。通信先は接続の取り次ぎサーバーのみ -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
-  <title>車検証撮影</title>
+  <!-- このページが読み込めるのは同梱のファイルだけ。外への通信先は接続の取り次ぎサーバーのみ -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
+  <title>車検証読み取り</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>📄 車検証撮影</header>
+  <header>📄 車検証読み取り</header>
   <main>
     <div id="status" class="status wait">PCに接続しています…</div>
 
     <section id="shoot" hidden>
-      <p class="hint">① 車検証全体を1枚<br>② 右下のQRコードに近づいてもう1枚（QRコードが大きく、くっきり写るほど確実です）<br>※紙の車検証を撮ってください。パソコン画面を撮った写真は読めません。</p>
-      <label class="btn primary">
-        📷 撮影する
-        <input id="camera" type="file" accept="image/*" capture="environment" hidden>
-      </label>
-      <label class="btn">
-        🖼 撮った写真から選ぶ
-        <input id="album" type="file" accept="image/*" multiple hidden>
-      </label>
+      <!-- QRコードをカメラで読み取る（おすすめ） -->
+      <div id="scanIntro">
+        <p class="hint">車検証の右下にある<b>5つのQRコード</b>にスマホをかざして読み取ります。<br>1つずつ近づけて読み取ればOKです。</p>
+        <button id="scanStart" class="btn primary">📷 QRコードを読み取る</button>
+      </div>
 
-      <div id="photos" class="photos"></div>
-      <button id="send" class="btn send" disabled>PCに送信</button>
-      <p class="sub">写真は最大3枚まで。</p>
+      <div id="scanner" hidden>
+        <div class="video-wrap">
+          <video id="video" playsinline muted autoplay></video>
+          <div class="frame"></div>
+        </div>
+        <div class="progress">
+          <div class="row"><span>ナンバー・車台番号</span><span id="prog2" class="dots"></span></div>
+          <div class="row"><span>型式・初度登録・満了日</span><span id="prog3" class="dots"></span></div>
+        </div>
+        <p class="sub center" id="scanHint">QRコードに近づけて、ピントが合うまで少し待ってください。</p>
+        <button id="sendPartial" class="btn" hidden>読み取れた分だけPCに送る</button>
+        <button id="scanStop" class="btn">やめる</button>
+      </div>
+
+      <!-- QRが読めないとき用：写真で送る -->
+      <details id="photoMode">
+        <summary>QRコードが読み取れないときは、写真で送る</summary>
+        <p class="hint">① 車検証全体を1枚<br>② 右下のQRコードに近づいてもう1枚<br>※紙の車検証を撮ってください。パソコン画面を撮った写真は読めません。</p>
+        <label class="btn">
+          📷 撮影する
+          <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="btn">
+          🖼 撮った写真から選ぶ
+          <input id="album" type="file" accept="image/*" multiple hidden>
+        </label>
+        <div id="photos" class="photos"></div>
+        <button id="send" class="btn send" disabled>写真をPCに送信</button>
+        <p class="sub">写真は最大3枚まで。</p>
+      </details>
     </section>
 
     <section id="done" hidden>
       <p class="big">✅ 送信しました</p>
       <p>PCの画面で読み取り結果を確認してください。</p>
-      <button id="again" class="btn">別の写真を撮り直して送る</button>
+      <button id="again" class="btn">もう一度読み取り直して送る</button>
     </section>
   </main>
-  <footer>写真は暗号化してPCへ直接送ります。どこにも保存されません。</footer>
+  <footer>読み取った内容は暗号化してPCへ直接送ります。どこにも保存されません。</footer>
   <script src="peerjs.min.js"></script>
+  <script src="zxing-reader.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
